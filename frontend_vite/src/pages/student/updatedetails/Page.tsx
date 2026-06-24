@@ -70,13 +70,10 @@ export default function UpdateStudentDetails() {
     [userType]
   );
 
-  const departments = [
-    "Computer Science", "Information Technology", "Electronics",
-    "Mechanical", "Civil", "Electrical", "Chemical", "Biotechnology"
-  ];
-  const years = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
+  const departments = Array.from({ length: 10 }, (_, i) => `Class ${i + 1}`);
+  const years = ["2024", "2025", "2026", "2027"];
   const divisions = ["A", "B", "C", "D"];
-  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
   useEffect(() => {
     // Auth + role check
@@ -104,7 +101,7 @@ export default function UpdateStudentDetails() {
 
   const fetchStudents = async (email: string, type: "student" | "teacher") => {
     try {
-      let url = "http://127.0.0.1:5000/api/students";
+      let url = "http://127.0.0.1:5001/api/students";
       let headers: Record<string, string> = {
         "Content-Type": "application/json",
         "X-User-Type": type
@@ -115,7 +112,7 @@ export default function UpdateStudentDetails() {
         headers["X-User-Email"] = email;
       } else {
         // For teachers: get all students (admin access)
-        url = "http://127.0.0.1:5000/api/admin/students";
+        url = "http://127.0.0.1:5001/api/admin/students";
         headers["X-User-Email"] = email;
       }
 
@@ -224,7 +221,7 @@ export default function UpdateStudentDetails() {
         headers["X-User-Email"] = userEmail;
       }
 
-      const res = await fetch(`http://127.0.0.1:5000/api/students/${selectedStudent._id}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/students/${selectedStudent._id}`, {
         method: "PUT",
         headers,
         body: JSON.stringify({
@@ -273,7 +270,7 @@ export default function UpdateStudentDetails() {
     setShowFaceModal(false);
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/student/update-face", {
+      const res = await fetch("http://127.0.0.1:5001/api/student/update-face", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -306,7 +303,7 @@ export default function UpdateStudentDetails() {
     }
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/students/${studentId}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/students/${studentId}`, {
         method: "DELETE",
         headers: {
           "Content-Type": "application/json",
@@ -534,13 +531,13 @@ export default function UpdateStudentDetails() {
                         </h4>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-gray-800 text-sm font-bold mb-1">Department</label>
+                            <label className="block text-gray-800 text-sm font-bold mb-1">Class</label>
                             <select name="department" value={selectedStudent.department || ""} onChange={handleInputChange} className="w-full bg-white border-2 border-gray-200 rounded-lg px-3 py-2 text-gray-900 font-medium focus:border-purple-500 focus:ring-2 focus:ring-purple-200 outline-none" required>
                               {departments.map(d => <option key={d} value={d}>{d}</option>)}
                             </select>
                           </div>
                           <div>
-                            <label className="block text-gray-800 text-sm font-bold mb-1">Year</label>
+                            <label className="block text-gray-800 text-sm font-bold mb-1">Academic Year</label>
                             <select name="year" value={selectedStudent.year || ""} onChange={handleInputChange} className="w-full bg-white border-2 border-gray-200 rounded-lg px-3 py-2 text-gray-900 font-medium focus:border-purple-500 focus:ring-2 focus:ring-purple-200 outline-none" required>
                               {years.map(y => <option key={y} value={y}>{y}</option>)}
                             </select>
@@ -549,12 +546,6 @@ export default function UpdateStudentDetails() {
                             <label className="block text-gray-800 text-sm font-bold mb-1">Division</label>
                             <select name="division" value={selectedStudent.division || ""} onChange={handleInputChange} className="w-full bg-white border-2 border-gray-200 rounded-lg px-3 py-2 text-gray-900 font-medium focus:border-purple-500 focus:ring-2 focus:ring-purple-200 outline-none" required>
                               {divisions.map(d => <option key={d} value={d}>{d}</option>)}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-gray-800 text-sm font-bold mb-1">Semester</label>
-                            <select name="semester" value={selectedStudent.semester || ""} onChange={handleInputChange} className="w-full bg-white border-2 border-gray-200 rounded-lg px-3 py-2 text-gray-900 font-medium focus:border-purple-500 focus:ring-2 focus:ring-purple-200 outline-none" required>
-                              {semesters.map(s => <option key={s} value={s}>{s}</option>)}
                             </select>
                           </div>
                         </div>

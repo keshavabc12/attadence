@@ -95,20 +95,35 @@ def update_student_face():
         embeddings = []
         for idx, img_b64 in enumerate(images):
             try:
+                import cv2
                 if img_b64.startswith("data:"):
                     img_b64 = img_b64.split(",", 1)[1]
-                rgb = read_image_from_bytes(base64.b64decode(img_b64))
-            except Exception:
-                return jsonify({"success": False, "error": f"Invalid image data at index {idx}"}), 400
-    
-            faces = detect_faces_rgb(rgb)
-            if len(faces) != 1:
-                return jsonify({"success": False, "error": f"Ensure exactly one face in each image (failed at image {idx+1})"}), 400
-    
-            emb = extract_embedding(faces[0]['face'])
-            if emb is None:
-                return jsonify({"success": False, "error": f"Failed to extract features for image {idx+1}"}), 500
-            embeddings.append(emb.tolist())
+                nparr = np.frombuffer(base64.b64decode(img_b64), np.uint8)
+                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+                model_manager = current_app.config.get("MODEL_MANAGER")
+                if model_manager and model_manager.mock_mode:
+                    detector = model_manager.get_detector()
+                    if detector and len(detector.detect_faces(img)) > 0:
+                        embeddings.append(np.random.rand(512).tolist())
+                elif DeepFace:
+                    reps = DeepFace.represent(
+                        img_path=img,
+                        model_name="Facenet512",
+                        detector_backend="mtcnn",
+                        enforce_detection=False
+                    )
+                    if reps:
+                        best_rep = max(reps, key=lambda r: r.get('facial_area', {}).get('w', 0) * r.get('facial_area', {}).get('h', 0))
+                        emb = list(float(x) for x in best_rep['embedding'])
+                        embeddings.append(emb)
+                    else:
+                        return jsonify({"success": False, "error": f"Failed to extract features for image {idx+1}"}), 500
+            except Exception as e:
+                return jsonify({"success": False, "error": f"Invalid image data or extraction failed at index {idx}: {str(e)}"}), 400
+
+        if len(embeddings) == 0:
+            return jsonify({"success": False, "error": "Could not extract faces from any images."}), 400
 
         # Update database
         students_col.update_one(

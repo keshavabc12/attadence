@@ -58,7 +58,7 @@ export default function DemoSessionPage() {
 
     setStatus("Creating session...");
     try {
-      const res = await fetch("http://localhost:5000/api/attendance/create_session", {
+      const res = await fetch("http://localhost:5001/api/attendance/create_session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -93,7 +93,7 @@ export default function DemoSessionPage() {
       }
 
       try {
-        const res = await fetch("http://localhost:5000/api/attendance/real-mark", {
+        const res = await fetch("http://localhost:5001/api/attendance/real-mark", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -106,7 +106,7 @@ export default function DemoSessionPage() {
             setStatus(`✅ Recognized ${face.match.name}`);
             setRecognizedStudents((prev) => (prev.includes(face.match.name) ? prev : [...prev, face.match.name]));
           } else {
-            setStatus("❌ Face not recognized");
+            setStatus("❌ Face not match");
           }
           setFacesData(data.faces.map((f: FaceData) => ({ box: f.box, match: f.match })));
         } else {

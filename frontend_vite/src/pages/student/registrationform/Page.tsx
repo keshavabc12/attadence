@@ -74,7 +74,7 @@ export default function StudentRegistrationForm() {
   ];
   const years = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
   const divisions = ["A", "B", "C", "D"];
-  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData(prev => ({
@@ -118,7 +118,7 @@ export default function StudentRegistrationForm() {
     setStatus("Registering student...");
     try {
       const headerEmail = (typeof window !== 'undefined' && localStorage.getItem('userEmail')) || formData.email;
-      const res = await fetch("http://127.0.0.1:5000/api/register-student", {
+      const res = await fetch("http://127.0.0.1:5001/api/register-student", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

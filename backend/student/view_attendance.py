@@ -49,84 +49,130 @@ def get_attendance():
         # Check if this is a "Student History" request (student_id provided, no specific date)
         if student_id and not date:
             history_list = []
-            
-            # Build filters
-            query_flat = {"studentId": student_id}
-            query_nested = {"students.student_id": student_id}
-            
-            if department:
-                query_flat["department"] = department
-                query_nested["department"] = department
-            if year:
-                query_flat["year"] = year
-                query_nested["year"] = year
-            if division:
-                query_flat["division"] = division
-                query_nested["division"] = division
+
+            # --- Resolve all possible IDs for this student ---
+            # Attendance records may use MongoDB _id OR studentId field (e.g. STU20260001).
+            # Collect all IDs and search with all of them.
+            all_student_ids = {student_id}
+            try:
+                from bson import ObjectId
+                # Find by studentId field (e.g. STU20260001)
+                s_by_sid = students_col.find_one({"studentId": student_id}, {"_id": 1, "studentId": 1})
+                if s_by_sid:
+                    all_student_ids.add(str(s_by_sid["_id"]))
+                    if s_by_sid.get("studentId"):
+                        all_student_ids.add(s_by_sid["studentId"])
+                # Find by MongoDB _id
+                if len(str(student_id)) == 24:
+                    s_by_oid = students_col.find_one({"_id": ObjectId(student_id)}, {"_id": 1, "studentId": 1})
+                    if s_by_oid:
+                        all_student_ids.add(str(s_by_oid["_id"]))
+                        if s_by_oid.get("studentId"):
+                            all_student_ids.add(s_by_oid["studentId"])
+            except Exception:
+                pass
+
+            all_ids_list = list(all_student_ids)
+
+            # Query using $in to match any resolved ID
+            query_flat_sid = {"student_id": {"$in": all_ids_list}}
+            query_flat_SID = {"studentId": {"$in": all_ids_list}}
+            query_nested = {"students.student_id": {"$in": all_ids_list}}
+
             if subject:
-                query_flat["subject"] = subject
+                query_flat_sid["subject"] = subject
+                query_flat_SID["subject"] = subject
                 query_nested["subject"] = subject
-            
-            # 1. Fetch FLAT RECORDS (Real-time check-ins from teacher/admin)
-            flat_cursor = attendance_col.find(query_flat)
-            
-            for doc in flat_cursor:
-                history_list.append({
-                    "studentId": doc.get("studentId"),
-                    "studentName": doc.get("studentName"),
-                    "date": doc.get("date"),
-                    "subject": doc.get("subject", "General"), 
-                    "department": doc.get("department", "N/A"),
+
+            def normalize_record(doc, student_id):
+                """Normalize a flat attendance record to a consistent format"""
+                raw_status = doc.get("status", "present")
+                # Normalize status: Present/Late -> present, Absent -> absent
+                if isinstance(raw_status, str):
+                    sl = raw_status.lower()
+                    if sl in ("present", "late"):
+                        status = "present"
+                    else:
+                        status = "absent"
+                else:
+                    status = "present"
+
+                # Handle course vs subject vs department
+                subject_val = doc.get("subject") or doc.get("course") or "General"
+                dept_val = doc.get("department") or doc.get("course") or "N/A"
+
+                return {
+                    "studentId": doc.get("studentId") or doc.get("student_id") or student_id,
+                    "studentName": doc.get("studentName") or doc.get("student_name") or "Student",
+                    "date": doc.get("date", ""),
+                    "subject": subject_val,
+                    "department": dept_val,
                     "year": doc.get("year", "N/A"),
                     "division": doc.get("division", "N/A"),
-                    "status": doc.get("status", "present"),
-                    "markedAt": doc.get("time") 
-                })
+                    "status": status,
+                    "markedAt": doc.get("time") or doc.get("markedAt") or ""
+                }
 
-            # 2. Fetch NESTED RECORDS (Legacy sessions)
-            nested_cursor = attendance_col.find(query_nested)
-            
-            for doc in nested_cursor:
-                # Find specific record for this student in the session
-                student_record = next((s for s in doc.get("students", []) if s.get("student_id") == student_id), None)
-                
+            seen_ids = set()
+
+            # Fetch records with student_id field
+            for doc in attendance_col.find(query_flat_sid):
+                key = str(doc["_id"])
+                if key not in seen_ids:
+                    seen_ids.add(key)
+                    history_list.append(normalize_record(doc, student_id))
+
+            # Fetch records with studentId field (camelCase)
+            for doc in attendance_col.find(query_flat_SID):
+                key = str(doc["_id"])
+                if key not in seen_ids:
+                    seen_ids.add(key)
+                    history_list.append(normalize_record(doc, student_id))
+
+            # Fetch nested session records
+            for doc in attendance_col.find(query_nested):
+                key = str(doc["_id"])
+                if key in seen_ids:
+                    continue
+                student_record = next(
+                    (s for s in doc.get("students", []) if str(s.get("student_id")) in all_student_ids),
+                    None
+                )
                 if student_record:
-                     marked_at = student_record.get("marked_at")
-                     if marked_at:
+                    seen_ids.add(key)
+                    marked_at = student_record.get("marked_at")
+                    if marked_at:
                         try:
                             marked_at = marked_at.isoformat() if hasattr(marked_at, 'isoformat') else str(marked_at)
                         except:
                             marked_at = str(marked_at)
-
-                     history_list.append({
+                    history_list.append({
                         "studentId": student_id,
-                        "studentName": student_record.get("student_name") or student_record.get("studentName"),
-                        "date": doc.get("date"),
-                        "subject": doc.get("subject"),
-                        "department": doc.get("department"),
-                        "year": doc.get("year"),
-                        "division": doc.get("division"),
+                        "studentName": student_record.get("student_name") or student_record.get("studentName", "Student"),
+                        "date": doc.get("date", ""),
+                        "subject": doc.get("subject") or doc.get("course") or "General",
+                        "department": doc.get("department") or doc.get("course") or "N/A",
+                        "year": doc.get("year", "N/A"),
+                        "division": doc.get("division", "N/A"),
                         "status": "present" if student_record.get("present") else "absent",
-                        "markedAt": marked_at
+                        "markedAt": marked_at or ""
                     })
+
+            # Sort by date descending
+            history_list.sort(key=lambda x: f"{x.get('date','')} {x.get('markedAt','')}", reverse=True)
             
-            # Sort by date descending (combine both sources)
-            # Use safe sorting key
-            def sort_key(x):
-                d = x.get('date', '') or ''
-                t = x.get('markedAt', '') or ''
-                return f"{d} {t}"
-                
-            history_list.sort(key=sort_key, reverse=True)
-            
+            total = len(history_list)
+            present_count = sum(1 for x in history_list if x['status'] == "present")
+            absent_count = total - present_count
+
             return jsonify({
                 "success": True,
                 "attendance": history_list,
                 "stats": {
-                    "totalClasses": len(history_list),
-                    "present": sum(1 for x in history_list if x['status'] == "present"),
-                    "absent": sum(1 for x in history_list if x['status'] == "absent"),
-                    "attendanceRate": round(sum(1 for x in history_list if x['status'] == "present") / len(history_list) * 100, 1) if history_list else 0
+                    "totalClasses": total,
+                    "present": present_count,
+                    "absent": absent_count,
+                    "attendanceRate": round(present_count / total * 100, 1) if total > 0 else 0
                 }
             })
 
@@ -153,7 +199,8 @@ def get_attendance():
         if attendance_doc:
             for s in attendance_doc.get("students", []):
                 sid = s.get("student_id")
-                session_map[sid] = s
+                if sid:
+                    session_map[str(sid)] = s
 
         attendance_list = []
         seen_students = set()
@@ -168,7 +215,14 @@ def get_attendance():
             if student_id and sid != student_id:
                 continue
 
-            sess = session_map.get(sid, None)
+            # Safe comparison for session map
+            sess = None
+            if sid:
+                sess = session_map.get(str(sid))
+                if not sess:
+                    # Try looking up by ObjectId if sid is string or vice versa, just to be safe
+                    # But since we built session_map with str(sid), we should be good if we cast here
+                    pass
             if sess:
                 present = bool(sess.get("present"))
                 marked_at = sess.get("marked_at")

@@ -39,7 +39,7 @@ export default function SignUpPage() {
     setStatus("Registering...");
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/signup", {
+      const res = await fetch("http://127.0.0.1:5001/api/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -60,7 +60,12 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 relative overflow-hidden">
+    <div
+      className="min-h-screen relative overflow-hidden bg-cover bg-center bg-fixed"
+      style={{
+        backgroundImage: `linear-gradient(rgba(248, 250, 252, 0.85), rgba(239, 246, 255, 0.85)), url('/school-bg.jpg')`
+      }}
+    >
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden opacity-30">
         <div className="absolute -top-40 -right-32 w-80 h-80 bg-purple-400 rounded-full mix-blend-multiply filter blur-3xl animate-pulse"></div>
@@ -163,7 +168,7 @@ export default function SignUpPage() {
 
                   <div>
                     <label className="block text-slate-700 text-sm font-semibold mb-2">
-                      Department
+                      Class
                     </label>
                     <div className="relative">
                       <Building2 className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
@@ -174,15 +179,12 @@ export default function SignUpPage() {
                         onChange={handleChange}
                         className="w-full bg-white border-2 border-slate-200 rounded-xl pl-12 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all duration-300 appearance-none"
                       >
-                        <option value="">Select Department</option>
-                        <option value="Computer Science">Computer Science</option>
-                        <option value="Mathematics">Mathematics</option>
-                        <option value="Physics">Physics</option>
-                        <option value="Chemistry">Chemistry</option>
-                        <option value="Biology">Biology</option>
-                        <option value="English">English</option>
-                        <option value="History">History</option>
-                        <option value="Administration">Administration</option>
+                        <option value="">Select Class</option>
+                        {Array.from({ length: 10 }, (_, i) => i + 1).map((num) => (
+                          <option key={num} value={`Class ${num}`}>
+                            Class {num}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>

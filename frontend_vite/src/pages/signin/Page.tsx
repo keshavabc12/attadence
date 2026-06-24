@@ -36,7 +36,7 @@ export default function SignInPage() {
     setStatus("Signing in...");
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/signin", {
+      const res = await fetch("http://127.0.0.1:5001/api/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -60,14 +60,25 @@ export default function SignInPage() {
           localStorage.setItem("username", data.user.username || data.user.name || "");
           localStorage.setItem("userId", data.user._id || "");
 
+          // Store schoolId if available (Critical for admin functions)
+          if (data.user.schoolId) {
+            localStorage.setItem("schoolId", data.user.schoolId);
+          }
+
           // Store teacher-specific info if applicable
           if (formData.userType === "teacher" && data.user.employeeId) {
             localStorage.setItem("employeeId", data.user.employeeId);
           }
 
           // Store student-specific info if applicable  
-          if (formData.userType === "student" && data.user.studentId) {
-            localStorage.setItem("studentId", data.user.studentId);
+          if (formData.userType === "student") {
+            // Use studentId if available, otherwise fall back to _id
+            const sid = data.user.studentId || data.user._id || "";
+            if (sid) localStorage.setItem("studentId", sid);
+            // Store department and year for timetable lookup
+            if (data.user.department) localStorage.setItem("studentDepartment", data.user.department);
+            if (data.user.year) localStorage.setItem("studentYear", data.user.year);
+            if (data.user.division) localStorage.setItem("studentDivision", data.user.division);
           }
         }
 
@@ -92,7 +103,12 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+    <div
+      className="min-h-screen flex items-center justify-center p-4 sm:p-6 relative overflow-hidden bg-cover bg-center bg-fixed"
+      style={{
+        backgroundImage: `linear-gradient(rgba(248, 250, 252, 0.85), rgba(239, 246, 255, 0.85)), url('/school-bg.jpg')`
+      }}
+    >
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden opacity-30">
         <div className="absolute -top-40 -right-32 w-80 h-80 bg-blue-400 rounded-full mix-blend-multiply filter blur-3xl animate-pulse"></div>

@@ -22,7 +22,7 @@ export default function DemoSession() {
     if (!isLiveActive) return;
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/demo/recognize", {
+      const res = await fetch("http://127.0.0.1:5001/api/demo/recognize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: dataUrl }),
@@ -71,8 +71,8 @@ export default function DemoSession() {
             {/* Status Indicator */}
             <div className="flex items-center gap-3">
               <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border-2 transition-all ${isLiveActive
-                  ? "bg-emerald-50 border-emerald-200 shadow-sm"
-                  : "bg-slate-100 border-slate-200"
+                ? "bg-emerald-50 border-emerald-200 shadow-sm"
+                : "bg-slate-100 border-slate-200"
                 }`}>
                 <div className={`w-2 h-2 rounded-full ${isLiveActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
                   }`} />
@@ -95,8 +95,8 @@ export default function DemoSession() {
               <button
                 onClick={() => setIsLiveActive(!isLiveActive)}
                 className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center justify-center gap-3 border-2 ${isLiveActive
-                    ? "bg-red-50 hover:bg-red-100 text-red-600 border-red-200 hover:border-red-300 shadow-sm"
-                    : "bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200 hover:border-emerald-300 shadow-sm"
+                  ? "bg-red-50 hover:bg-red-100 text-red-600 border-red-200 hover:border-red-300 shadow-sm"
+                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200 hover:border-emerald-300 shadow-sm"
                   }`}
               >
                 {isLiveActive ? (
@@ -199,14 +199,14 @@ export default function DemoSession() {
               <div className="space-y-6">
                 {/* Status Card */}
                 <div className={`p-4 rounded-xl border-2 transition-all ${lastResult?.match
-                    ? "bg-emerald-50 border-emerald-200 shadow-sm"
-                    : "bg-slate-50 border-slate-200"
+                  ? "bg-emerald-50 border-emerald-200 shadow-sm"
+                  : "bg-slate-50 border-slate-200"
                   }`}>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-slate-600 text-sm font-medium">Status</span>
                     <div className={`px-3 py-1 rounded-full text-xs font-semibold ${lastResult?.match
-                        ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                        : "bg-slate-100 text-slate-600 border border-slate-200"
+                      ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                      : "bg-slate-100 text-slate-600 border border-slate-200"
                       }`}>
                       {lastResult?.match ? "MATCH FOUND" : "NO MATCH"}
                     </div>
@@ -214,7 +214,7 @@ export default function DemoSession() {
                   <p className="text-slate-800 font-bold">
                     {lastResult?.match
                       ? `Identified: ${lastResult.match.name}`
-                      : "No face recognized"}
+                      : "Face not match"}
                   </p>
                 </div>
 
@@ -247,7 +247,7 @@ export default function DemoSession() {
                       <div className="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mx-auto mb-3">
                         <User className="w-6 h-6 text-slate-500" />
                       </div>
-                      <p className="text-slate-700 font-semibold">No face recognized</p>
+                      <p className="text-slate-700 font-semibold">Face not match</p>
                       <p className="text-slate-500 text-sm mt-1">Ensure face is clearly visible in camera</p>
                     </div>
                   </div>

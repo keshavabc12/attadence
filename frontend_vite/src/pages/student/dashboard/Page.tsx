@@ -35,7 +35,7 @@ export default function StudentDashboard() {
         // Fetch student details to check face registration status
         const fetchStudentStatus = async () => {
             try {
-                const response = await fetch(`http://127.0.0.1:5000/api/students?user_email=${encodeURIComponent(email || "")}`, {
+                const response = await fetch(`http://127.0.0.1:5001/api/students?user_email=${encodeURIComponent(email || "")}`, {
                     headers: {
                         "X-User-Email": email || "",
                         "X-User-Type": userType

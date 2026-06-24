@@ -1,426 +1,258 @@
 
-
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-// XLSX is dynamically imported in the browser-only export function to avoid
-// bundling issues on the server (e.g. "fs" not found). Do not import at module top-level.
+import { ArrowLeft, ClipboardList, CheckCircle, XCircle, Calendar, BookOpen, TrendingUp } from "lucide-react";
 
 interface AttendanceRecord {
-  _id: string;
   studentId: string;
   studentName: string;
   date: string;
-  time: string;
+  time?: string;
+  markedAt?: string;
+  subject: string;
+  department: string;
+  year: string;
+  division: string;
   status: "present" | "absent";
-  confidence: number;
+  confidence?: number;
 }
 
 export default function ViewAttendance() {
   const navigate = useNavigate();
   const [attendanceData, setAttendanceData] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState("");
-  const [filterDepartment, setFilterDepartment] = useState("");
-  const [filterYear, setFilterYear] = useState("");
-  const [filterDivision, setFilterDivision] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [filterSubject, setFilterSubject] = useState("");
-  const [filterStudentId, setFilterStudentId] = useState("");
-  const [stats, setStats] = useState({
-    totalStudents: 0,
-    presentToday: 0,
-    absentToday: 0,
+  const [stats, setStats] = useState<any>({
+    totalClasses: 0,
+    present: 0,
+    absent: 0,
     attendanceRate: 0,
   });
-  const [searched, setSearched] = useState(false);
-
-  // New State for Enrolled Subjects
-  const [enrolledSubjects, setEnrolledSubjects] = useState<any[]>([]);
-
-  // Dynamic Options State
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [years, setYears] = useState<string[]>([]);
-  const [divisions, setDivisions] = useState<string[]>([]);
 
   const userType = localStorage.getItem("userType");
+  const studentId = localStorage.getItem("studentId");
+  const studentName = localStorage.getItem("username") || "Student";
 
   useEffect(() => {
-    // Auto-load if student is logged in
-    const userType = localStorage.getItem("userType");
-    const sid = localStorage.getItem("studentId");
-
-    if (userType === "student" && sid) {
-      setFilterStudentId(sid);
-      fetchAttendanceHistory(sid);
-      fetchEnrolledSubjects(sid);
+    if (userType === "student") {
+      if (!studentId) {
+        setError("Student ID not found. Please log out and log in again.");
+        setLoading(false);
+        return;
+      }
+      fetchAttendanceHistory(studentId);
+    } else {
+      // Non-student: show empty state
+      setLoading(false);
     }
-    fetchFilters();
   }, []);
-
-  const fetchFilters = async () => {
-    try {
-      const res = await fetch("http://127.0.0.1:5000/api/attendance/filters");
-      const data = await res.json();
-      if (data.success) {
-        setDepartments(data.departments);
-        setYears(data.years);
-        setDivisions(data.divisions);
-      }
-    } catch (err) {
-      console.error("Failed to fetch filters", err);
-    }
-  };
-
-  const fetchEnrolledSubjects = async (sid: string) => {
-    try {
-      // We can fetch student details to get enrolled subjects
-      // Since we don't have a direct endpoint for just subjects, let's reuse a student detail endpoint or just assume we know 
-      // Actually, we modified current backend to just store it. We don't have an endpoint to GET it explicitly for the student view yet easily without full student object.
-      // Let's assume we can get it from storage or make a quick call.
-      // For now, let's just make it a text input that suggests, or keep it simple.
-      // Wait, I can make a call to /api/student/profile or similar if it exists. 
-      // Let's create a quick fetch to get student details.
-      // The /api/teacher/students endpoint returns student list. I can check if thereis a student specific route.
-      // There is `student_registration_bp`.
-
-      // Let's just assume for now the user enters it, OR better, let's fetch it if possible.
-      // I will keep the text input but label it clearly.
-      // Actually, the user requirement is "student can able see the which and all the subject they have".
-      // So I MUST show the list.
-
-      // I will fetch from `/api/teacher/students?reg_no=${sid}` which I saw exists and returns student details including the new 'enrolled_subjects' field I might have added (wait, I added it to DB but did I add it to `get_my_students` response? YES, `find` returns all fields).
-
-      const res = await fetch(`http://127.0.0.1:5000/api/teacher/students?reg_no=${sid}`);
-      const data = await res.json();
-      if (data.success && data.students.length > 0) {
-        setEnrolledSubjects(data.students[0].enrolled_subjects || []);
-      }
-    } catch (e) { console.error(e); }
-  };
-
-
-
 
   const fetchAttendanceHistory = async (sid: string) => {
     setLoading(true);
+    setError("");
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/attendance?student_id=${sid}`);
+      let url = `http://127.0.0.1:5001/api/attendance?student_id=${encodeURIComponent(sid)}`;
+      if (filterSubject) url += `&subject=${encodeURIComponent(filterSubject)}`;
+
+      const res = await fetch(url);
       const data = await res.json();
+
       if (data.success) {
-        setAttendanceData(data.attendance);
-        if (data.stats) {
-          setStats(data.stats);
-        }
-        setSearched(true);
+        setAttendanceData(data.attendance || []);
+        if (data.stats) setStats(data.stats);
+      } else {
+        setError(data.error || "Failed to load attendance records.");
+        setAttendanceData([]);
       }
     } catch (err) {
       console.error(err);
+      setError("Network error. Could not connect to server.");
+      setAttendanceData([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchAttendanceData = async () => {
-    if (!selectedDate && !filterDepartment && !filterStudentId) {
-      alert("Please select at least one filter or enter Student ID.");
-      return;
-    }
-    setLoading(true);
+  // Group attendance by subject for summary
+  const subjectSummary = attendanceData.reduce((acc: any, rec) => {
+    const sub = rec.subject || "General";
+    if (!acc[sub]) acc[sub] = { present: 0, total: 0 };
+    acc[sub].total++;
+    if (rec.status === "present") acc[sub].present++;
+    return acc;
+  }, {});
+
+  const uniqueSubjects = Object.keys(subjectSummary);
+  const filteredData = filterSubject
+    ? attendanceData.filter(r => r.subject === filterSubject)
+    : attendanceData;
+
+  const formatDate = (dateStr: string) => {
+    if (!dateStr) return "—";
     try {
-      const params = new URLSearchParams();
-      if (selectedDate) params.set("date", selectedDate);
-      if (filterDepartment) params.set("department", filterDepartment);
-      if (filterYear) params.set("year", filterYear);
-      if (filterDivision) params.set("division", filterDivision);
-      if (filterSubject) params.set("subject", filterSubject);
-      if (filterStudentId) params.set("student_id", filterStudentId);
-
-      const res = await fetch(`http://127.0.0.1:5000/api/attendance?${params.toString()}`);
-      const raw = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(raw);
-      } catch (err) {
-        console.error("Failed to parse /api/attendance response as JSON. status=", res.status, "body=", raw);
-        throw err;
-      }
-
-      if (data && data.success) {
-        const mappedData: AttendanceRecord[] = data.attendance.map((record: any, idx: number) => ({
-          _id: record.studentId || `row-${idx}`,
-          studentId: record.studentId || record.student_id || "-",
-          studentName: record.studentName || record.student_name || "-",
-          date: record.date || data.date || selectedDate,
-          time: record.markedAt || record.time || "-",
-          status: record.status || "present",
-          confidence: record.confidence || 0,
-        }));
-        setAttendanceData(mappedData);
-        if (data.stats) setStats(data.stats);
-      }
-      setSearched(true);
-    } catch (error) {
-      console.error("Error fetching attendance:", error);
-    } finally {
-      setLoading(false);
-    }
+      return new Date(dateStr).toLocaleDateString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric"
+      });
+    } catch { return dateStr; }
   };
 
-  const exportExcel = async () => {
-    try {
-      const params = new URLSearchParams();
-      if (selectedDate) params.set("date", selectedDate);
-      if (filterDepartment) params.set("department", filterDepartment);
-      if (filterYear) params.set("year", filterYear);
-      if (filterDivision) params.set("division", filterDivision);
-      if (filterSubject) params.set("subject", filterSubject);
-      if (filterStudentId) params.set("student_id", filterStudentId);
-
-      const res = await fetch(`http://127.0.0.1:5000/api/attendance/export?${params.toString()}`);
-      const raw = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(raw);
-      } catch (err) {
-        console.error("Failed to parse /api/attendance/export response as JSON. status=", res.status, "body=", raw);
-        throw err;
-      }
-      if (data && data.success) {
-        // Dynamic import so bundlers (Next.js SSR) don't try to include node-only deps
-        const XLSX = await import("xlsx");
-        const worksheet = XLSX.utils.json_to_sheet(data.data);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance");
-        XLSX.writeFile(workbook, `attendance_${selectedDate || "export"}.xlsx`);
-      }
-    } catch (error) {
-      console.error("Error exporting excel:", error);
-    }
+  const formatTime = (rec: AttendanceRecord) => {
+    return rec.markedAt || rec.time || "—";
   };
 
   return (
-    <main className="min-h-screen p-6 bg-cover bg-center bg-fixed" style={{ backgroundImage: "url('/rural-school-bg.png')" }}>
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-800">Attendance Records</h1>
-            <p className="text-gray-600">View and manage student attendance data</p>
-          </div>
-          <button
-            onClick={() => navigate("/dashboard")}
-            className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
-          >
-            Back to Dashboard
-          </button>
+    <div className="min-h-screen bg-slate-50">
+      {/* Navbar */}
+      <nav className="bg-white border-b px-6 py-4 flex items-center gap-4 shadow-sm sticky top-0 z-10">
+        <button
+          onClick={() => navigate("/student/dashboard")}
+          className="p-2 hover:bg-slate-100 rounded-full transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5 text-slate-600" />
+        </button>
+        <div className="flex items-center gap-2">
+          <ClipboardList className="w-6 h-6 text-blue-600" />
+          <h1 className="text-xl font-bold text-slate-800">My Attendance</h1>
         </div>
+        <span className="ml-auto text-sm text-slate-500">{studentName}</span>
+      </nav>
 
-        {/* Filters */}
-        <div className="bg-white p-6 rounded-lg shadow-md mb-8">
-          <div className="flex flex-wrap gap-4 items-center justify-between">
-            <div className="flex gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Select Date</label>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              {userType !== "student" && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
-                    <select
-                      value={filterYear}
-                      onChange={(e) => setFilterYear(e.target.value)}
-                      className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">All Years</option>
-                      {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Division</label>
-                    <select
-                      value={filterDivision}
-                      onChange={(e) => setFilterDivision(e.target.value)}
-                      className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">All Divisions</option>
-                      {divisions.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  </div>
-                </>
-              )}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>
-                {enrolledSubjects.length > 0 ? (
-                  <select
-                    value={filterSubject}
-                    onChange={(e) => setFilterSubject(e.target.value)}
-                    className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500 w-full"
-                  >
-                    <option value="">-- All Subjects --</option>
-                    {enrolledSubjects.map((sub, idx) => (
-                      <option key={idx} value={sub.subject}>{sub.subject}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={filterSubject}
-                    onChange={(e) => setFilterSubject(e.target.value)}
-                    placeholder="Subject name"
-                    className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                  />
-                )}
-              </div>
-              {userType !== "student" && (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Student ID</label>
-                    <input
-                      value={filterStudentId}
-                      onChange={(e) => setFilterStudentId(e.target.value)}
-                      placeholder="Student Id"
-                      className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
-                    <select
-                      value={filterDepartment}
-                      onChange={(e) => setFilterDepartment(e.target.value)}
-                      className="border border-gray-300 px-3 py-2 rounded-lg text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="">All Departments</option>
-                      {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="flex gap-4">
-              <button
-                onClick={fetchAttendanceData}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-              >
-                🔍 Search
-              </button>
-              <button
-                onClick={exportExcel}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-              >
-                📑 Export Excel
-              </button>
-            </div>
-          </div>
-        </div>
+      <main className="p-6 max-w-5xl mx-auto">
 
-        {/* Stats */}
-        {attendanceData.length > 0 && (
-          <div className="grid md:grid-cols-4 gap-6 mb-8">
-            <div className="bg-white p-6 rounded-lg shadow-md text-center">
-              <div className="text-3xl font-bold text-blue-600">{stats.totalStudents}</div>
-              <div className="text-sm text-gray-600">Total Students</div>
-            </div>
-            <div className="bg-white p-6 rounded-lg shadow-md text-center">
-              <div className="text-3xl font-bold text-green-600">{stats.presentToday}</div>
-              <div className="text-sm text-gray-600">Present Today</div>
-            </div>
-            <div className="bg-white p-6 rounded-lg shadow-md text-center">
-              <div className="text-3xl font-bold text-red-600">{stats.absentToday}</div>
-              <div className="text-sm text-gray-600">Absent Today</div>
-            </div>
-            <div className="bg-white p-6 rounded-lg shadow-md text-center">
-              <div className="text-3xl font-bold text-purple-600">{stats.attendanceRate}%</div>
-              <div className="text-sm text-gray-600">Attendance Rate</div>
-            </div>
+        {/* Error State */}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 mb-6 flex items-center gap-3">
+            <XCircle className="w-5 h-5 shrink-0" />
+            <p>{error}</p>
           </div>
         )}
 
-        {/* Attendance Table */}
-        <div className="bg-white rounded-lg shadow-md overflow-hidden">
-          <div className="p-6 border-b border-gray-200">
-            <h3 className="text-lg font-semibold text-gray-800">
-              Attendance {selectedDate ? `for ${new Date(selectedDate).toLocaleDateString()}` : ""}
-            </h3>
+        {/* Loading State */}
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-24">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-4"></div>
+            <p className="text-slate-500">Loading your attendance records...</p>
           </div>
+        ) : !error && (
+          <>
+            {/* Stats Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 text-center">
+                <div className="text-3xl font-bold text-blue-600 mb-1">{stats.totalClasses ?? attendanceData.length}</div>
+                <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">Total Classes</div>
+              </div>
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 text-center">
+                <div className="text-3xl font-bold text-emerald-600 mb-1">{stats.present ?? attendanceData.filter(r => r.status === "present").length}</div>
+                <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">Present</div>
+              </div>
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 text-center">
+                <div className="text-3xl font-bold text-red-500 mb-1">{stats.absent ?? attendanceData.filter(r => r.status === "absent").length}</div>
+                <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">Absent</div>
+              </div>
+              <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 text-center">
+                <div className="text-3xl font-bold text-purple-600 mb-1">{stats.attendanceRate ?? 0}%</div>
+                <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">Rate</div>
+              </div>
+            </div>
 
-          {loading ? (
-            <div className="p-8 text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-              <p>Loading attendance data...</p>
-            </div>
-          ) : !searched ? (
-            <div className="p-8 text-center text-gray-500">
-              Please apply filters and click <b>Search</b> to view attendance records.
-            </div>
-          ) : attendanceData.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">
-              No attendance records found for the selected filters.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Student ID
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Name
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Date
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Time
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Confidence
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {attendanceData.map((record) => (
-                    <tr key={record._id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                        {record.studentId}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {record.studentName}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {new Date(record.date).toLocaleDateString()}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {record.time}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-1 text-xs rounded-full ${record.status === "present"
-                            ? "bg-green-100 text-green-800"
-                            : "bg-red-100 text-red-800"
-                            }`}
-                        >
-                          {record.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {record.confidence}%
-                      </td>
-                    </tr>
+            {/* Subject Summary */}
+            {uniqueSubjects.length > 0 && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 mb-6">
+                <h2 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-blue-600" />
+                  Subject-wise Summary
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {uniqueSubjects.map(sub => {
+                    const { present, total } = subjectSummary[sub];
+                    const rate = total > 0 ? Math.round((present / total) * 100) : 0;
+                    const color = rate >= 75 ? "bg-emerald-500" : rate >= 50 ? "bg-amber-500" : "bg-red-500";
+                    return (
+                      <button
+                        key={sub}
+                        onClick={() => setFilterSubject(filterSubject === sub ? "" : sub)}
+                        className={`p-4 rounded-xl border-2 text-left transition-all ${filterSubject === sub ? "border-blue-400 bg-blue-50" : "border-slate-100 hover:border-slate-200"}`}
+                      >
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="font-semibold text-slate-800 text-sm truncate">{sub}</span>
+                          <span className={`text-xs font-bold text-white px-2 py-0.5 rounded-full ${color}`}>{rate}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-1.5">
+                          <div className={`h-1.5 rounded-full ${color}`} style={{ width: `${rate}%` }}></div>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">{present}/{total} classes attended</p>
+                      </button>
+                    );
+                  })}
+                </div>
+                {filterSubject && (
+                  <button
+                    onClick={() => setFilterSubject("")}
+                    className="mt-3 text-sm text-blue-600 hover:underline"
+                  >
+                    ✕ Clear filter — showing all subjects
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Attendance Records */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="font-bold text-slate-800 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-blue-600" />
+                  {filterSubject ? `${filterSubject} — Attendance Log` : "All Attendance Records"}
+                </h2>
+                <span className="text-sm text-slate-500">{filteredData.length} records</span>
+              </div>
+
+              {filteredData.length === 0 ? (
+                <div className="py-16 text-center text-slate-500">
+                  <ClipboardList className="w-12 h-12 mx-auto text-slate-200 mb-4" />
+                  <h3 className="font-semibold text-slate-600 mb-1">No Records Found</h3>
+                  <p className="text-sm">
+                    {attendanceData.length === 0
+                      ? "Your attendance hasn't been recorded yet. Attend classes to see records here."
+                      : "No records for the selected subject."}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-50">
+                  {filteredData.map((record, idx) => (
+                    <div key={idx} className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition-colors">
+                      <div className={`p-2 rounded-full shrink-0 ${record.status === "present" ? "bg-emerald-100" : "bg-red-100"}`}>
+                        {record.status === "present"
+                          ? <CheckCircle className="w-5 h-5 text-emerald-600" />
+                          : <XCircle className="w-5 h-5 text-red-500" />
+                        }
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-slate-800">{formatDate(record.date)}</span>
+                          {record.subject && record.subject !== "General" && (
+                            <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
+                              <BookOpen className="w-3 h-3" />
+                              {record.subject}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {formatTime(record)}
+                          {record.department && record.department !== "N/A" && ` · ${record.department}`}
+                        </p>
+                      </div>
+                      <span className={`text-xs font-bold px-3 py-1 rounded-full shrink-0 ${record.status === "present" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}`}>
+                        {record.status === "present" ? "Present" : "Absent"}
+                      </span>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    </main>
+          </>
+        )}
+      </main>
+    </div>
   );
 }

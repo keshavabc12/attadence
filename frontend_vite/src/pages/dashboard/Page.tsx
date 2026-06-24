@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  Users, 
-  Edit3, 
-  Camera, 
-  BarChart3, 
-  LogOut, 
+import {
+  Users,
+  Edit3,
+  Camera,
+  BarChart3,
+  LogOut,
   User,
   Menu,
   X
@@ -27,7 +27,7 @@ export default function DashboardPage() {
         const loggedIn = localStorage.getItem("isLoggedIn");
         const storedUsername = localStorage.getItem("username");
         const storedEmail = localStorage.getItem("userEmail");
-        
+
         if (!loggedIn || loggedIn !== "true") {
           setIsLoggedIn(false);
           navigate("/signin");
@@ -49,7 +49,7 @@ export default function DashboardPage() {
 
   const handleLogout = async () => {
     try {
-      await fetch("http://127.0.0.1:5000/api/logout", {
+      await fetch("http://127.0.0.1:5001/api/logout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
@@ -61,7 +61,7 @@ export default function DashboardPage() {
     localStorage.removeItem("username");
     localStorage.removeItem("userEmail");
     localStorage.removeItem("userId");
-    
+
     navigate("/");
   };
 
@@ -144,7 +144,7 @@ export default function DashboardPage() {
               >
                 {mobileMenuOpen ? <X className="w-6 h-6 text-slate-700" /> : <Menu className="w-6 h-6 text-slate-700" />}
               </button>
-              
+
               <div className="flex items-center gap-3">
                 <div className="p-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl shadow-lg">
                   <User className="w-6 h-6 text-white" />
@@ -226,15 +226,13 @@ export default function DashboardPage() {
                 onMouseEnter={() => setActiveCard(index)}
                 onMouseLeave={() => setActiveCard(null)}
                 onClick={() => navigate(option.path)}
-                className={`relative p-6 rounded-2xl border-2 transition-all duration-500 cursor-pointer group overflow-hidden bg-white hover:shadow-xl ${
-                  option.borderColor
-                } ${
-                  activeCard === index ? 'scale-105 shadow-xl -translate-y-1' : 'hover:scale-105 hover:-translate-y-1'
-                }`}
+                className={`relative p-6 rounded-2xl border-2 transition-all duration-500 cursor-pointer group overflow-hidden bg-white hover:shadow-xl ${option.borderColor
+                  } ${activeCard === index ? 'scale-105 shadow-xl -translate-y-1' : 'hover:scale-105 hover:-translate-y-1'
+                  }`}
               >
                 {/* Animated Background */}
                 <div className={`absolute inset-0 bg-gradient-to-br ${option.color} opacity-0 group-hover:opacity-5 transition-opacity duration-500`} />
-                
+
                 {/* Content */}
                 <div className="relative z-10">
                   <div className={`p-4 rounded-xl bg-gradient-to-br ${option.color} w-fit mb-6 group-hover:scale-110 transition-transform duration-300 shadow-lg`}>
@@ -242,15 +240,15 @@ export default function DashboardPage() {
                       {option.icon}
                     </div>
                   </div>
-                  
+
                   <h4 className="text-xl font-bold text-slate-800 mb-3 group-hover:text-slate-900 transition-colors">
                     {option.title}
                   </h4>
-                  
+
                   <p className="text-slate-600 text-sm mb-6 leading-relaxed line-clamp-3">
                     {option.description}
                   </p>
-                  
+
                   <div className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r ${option.color} text-white font-semibold text-sm transition-all duration-300 group-hover:gap-3 group-hover:shadow-lg group-hover:scale-105`}>
                     Get Started
                     <svg className="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">

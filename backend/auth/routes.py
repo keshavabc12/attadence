@@ -151,10 +151,14 @@ def api_signin():
         # For students, try to get student record
         student_record = db.students.find_one({'email': email})
         if student_record:
+            # Use studentId field if set, otherwise fall back to MongoDB _id
+            sid = student_record.get('studentId') or str(student_record['_id'])
             user_info.update({
-                "studentId": student_record.get('studentId'),
+                "studentId": sid,
                 "studentName": student_record.get('studentName'),
                 "department": student_record.get('department'),
+                "year": student_record.get('year'),
+                "division": student_record.get('division'),
                 "schoolId": student_record.get('schoolId'),
                 "hasStudentRecord": True
             })

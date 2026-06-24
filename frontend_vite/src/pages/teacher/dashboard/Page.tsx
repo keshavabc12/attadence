@@ -11,7 +11,8 @@ import {
   School,
   Loader2,
   FileText,
-  LogOut
+  LogOut,
+  Calendar
 } from "lucide-react";
 
 export default function TeacherDashboard() {
@@ -20,6 +21,8 @@ export default function TeacherDashboard() {
   const [filteredStudents, setFilteredStudents] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [teacherName, setTeacherName] = useState("");
+  const [assignedSubjects, setAssignedSubjects] = useState<string[]>([]);
+  const [selectedSubject, setSelectedSubject] = useState("");
 
   // Verification Modal State
   const [verifyingStudent, setVerifyingStudent] = useState<any | null>(null);
@@ -37,9 +40,13 @@ export default function TeacherDashboard() {
   });
   const [noteStatus, setNoteStatus] = useState("");
 
-  const [cameraActive, setCameraActive] = useState(false);
+
   const [verificationStatus, setVerificationStatus] = useState<"idle" | "capturing" | "success" | "error">("idle");
   const [statusMessage, setStatusMessage] = useState("");
+
+  // Attendance History Modal
+  const [viewingAttendance, setViewingAttendance] = useState<any | null>(null);
+  const [attendanceHistory, setAttendanceHistory] = useState<any[]>([]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -52,8 +59,40 @@ export default function TeacherDashboard() {
       return;
     }
     setTeacherName(localStorage.getItem("username") || "Teacher");
-    fetchStudents();
+
+    const fetchSubjects = async () => {
+      const email = localStorage.getItem('userEmail');
+
+      if (!email) {
+        console.error("No email in localStorage");
+        return;
+      }
+
+      try {
+        const url = `http://localhost:5001/api/teacher/subjects?email=${email}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.success) {
+          setAssignedSubjects(data.subjects);
+          if (data.subjects.length > 0) {
+            if (!selectedSubject) setSelectedSubject(data.subjects[0]);
+          }
+        } else {
+          console.error("API Error", data.error);
+        }
+      } catch (e: any) {
+        console.error("Fetch Error", e.message);
+      }
+    };
+
+    fetchSubjects();
   }, []);
+
+  // Fetch students when selectedSubject or filters change
+  useEffect(() => {
+    fetchStudents();
+  }, [selectedSubject]);
 
   useEffect(() => {
     if (search.trim() === "") {
@@ -71,10 +110,10 @@ export default function TeacherDashboard() {
 
 
   const fetchNotes = async () => {
-    const email = localStorage.getItem('email');
+    const email = localStorage.getItem('userEmail');
     if (!email) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/teacher/notes?email=${email}`);
+      const res = await fetch(`http://localhost:5001/api/teacher/notes?email=${email}`);
       const data = await res.json();
       if (data.success) setNotes(data.notes);
     } catch (e) { console.error(e); }
@@ -84,12 +123,12 @@ export default function TeacherDashboard() {
     e.preventDefault();
     setNoteStatus("Uploading...");
     try {
-      const res = await fetch("http://localhost:5000/api/teacher/upload-note", {
+      const res = await fetch("http://localhost:5001/api/teacher/upload-note", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...noteForm,
-          teacherEmail: localStorage.getItem('email')
+          teacherEmail: localStorage.getItem('userEmail')
         })
       });
       const data = await res.json();
@@ -108,8 +147,14 @@ export default function TeacherDashboard() {
   }, [activeTab]);
 
   const fetchStudents = async () => {
+    const email = localStorage.getItem('userEmail');
+    let url = "http://localhost:5001/api/teacher/students";
+    const params = new URLSearchParams();
+    if (selectedSubject) params.append('subject', selectedSubject);
+    if (email) params.append('email', email);
+
     try {
-      const res = await fetch("http://localhost:5000/api/teacher/students");
+      const res = await fetch(`${url}?${params.toString()}`);
       const data = await res.json();
       if (data.success) {
         setStudents(data.students);
@@ -120,10 +165,25 @@ export default function TeacherDashboard() {
     }
   };
 
+  const fetchAttendanceHistory = async (studentId: string) => {
+    try {
+      const res = await fetch(`http://localhost:5001/api/teacher/student-attendance?studentId=${studentId}&subject=${selectedSubject}`);
+      const data = await res.json();
+      if (data.success) {
+        setAttendanceHistory(data.history);
+      }
+    } catch (e) { console.error(e); }
+  };
+
+  const openAttendanceModal = (student: any) => {
+    setViewingAttendance(student);
+    fetchAttendanceHistory(student.studentId);
+  };
+
   const startVerification = (student: any) => {
     setVerifyingStudent(student);
     setIsGroupMode(false);
-    setCameraActive(true);
+
     setVerificationStatus("idle");
     setStatusMessage("");
     // Delay camera start slightly to allow modal to render
@@ -134,7 +194,7 @@ export default function TeacherDashboard() {
     setVerifyingStudent(null);
     setIsGroupMode(true);
     setGroupResults([]);
-    setCameraActive(true);
+
     setVerificationStatus("idle");
     setStatusMessage("");
     setTimeout(startCamera, 100);
@@ -160,7 +220,7 @@ export default function TeacherDashboard() {
       const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
       tracks.forEach(track => track.stop());
     }
-    setCameraActive(false);
+
   };
 
   const closeVerification = () => {
@@ -185,11 +245,21 @@ export default function TeacherDashboard() {
       const imageBase64 = canvasRef.current.toDataURL("image/jpeg");
 
       try {
-        let url = "http://localhost:5000/api/teacher/verify-attendance";
-        let body: any = { image: imageBase64 };
+        let url = "http://localhost:5001/api/teacher/verify-attendance";
+        let body: any = {
+          image: imageBase64,
+          subject: selectedSubject,
+          teacherEmail: localStorage.getItem("userEmail")
+        };
+
+        if (!selectedSubject) {
+          setVerificationStatus("error");
+          setStatusMessage("Please select a subject first");
+          return;
+        }
 
         if (isGroupMode) {
-          url = "http://localhost:5000/api/teacher/mark-group-attendance";
+          url = "http://localhost:5001/api/teacher/mark-group-attendance";
         } else {
           body.studentId = verifyingStudent.studentId;
         }
@@ -242,18 +312,45 @@ export default function TeacherDashboard() {
           </div>
         </div>
 
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 text-slate-500 hover:text-red-500 transition-colors"
-        >
-          <LogOut className="w-5 h-5" />
-          <span className="hidden md:inline">Sign Out</span>
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => navigate("/teacher/timetable")}
+            className="flex items-center gap-2 text-slate-500 hover:text-purple-600 transition-colors mr-4"
+          >
+            <Calendar className="w-5 h-5" />
+            <span className="hidden md:inline">My Timetable</span>
+          </button>
+
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2 text-slate-500 hover:text-red-500 transition-colors"
+          >
+            <LogOut className="w-5 h-5" />
+            <span className="hidden md:inline">Sign Out</span>
+          </button>
+        </div>
       </nav>
 
       <main className="flex-1 p-6 max-w-7xl mx-auto w-full">
         {/* Actions Bar */}
         <div className="flex flex-col md:flex-row gap-4 mb-8">
+          {/* Subject Dropdown */}
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 min-w-[250px]">
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+              Current Subject ({localStorage.getItem('userEmail')})
+            </label>
+            <select
+              className="w-full font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+              value={selectedSubject}
+              onChange={e => setSelectedSubject(e.target.value)}
+            >
+              {assignedSubjects.length === 0 && <option value="">No Subjects Found</option>}
+              {assignedSubjects.map(sub => (
+                <option key={sub} value={sub}>{sub}</option>
+              ))}
+            </select>
+          </div>
+
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex-1 flex items-center gap-4">
             <Search className="w-5 h-5 text-slate-400" />
             <input
@@ -273,6 +370,7 @@ export default function TeacherDashboard() {
           </button>
         </div>
 
+
         {/* TABS */}
         <div className="flex gap-4 mb-6 border-b">
           <button
@@ -291,56 +389,7 @@ export default function TeacherDashboard() {
 
         {activeTab === 'attendance' ? (
           <>
-            {/* Enroll Student Section */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-8">
-              <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <Users className="w-5 h-5 text-indigo-600" />
-                Enroll Student to Subject
-              </h2>
-              <div className="flex flex-col md:flex-row gap-4 items-end">
-                <div className="flex-1 space-y-2 w-full">
-                  <label className="text-sm font-medium text-slate-700">Student ID</label>
-                  <input
-                    placeholder="e.g. 1SI20CS001"
-                    className="w-full p-3 border rounded-xl text-slate-900 bg-white"
-                    id="enrollStudentId"
-                  />
-                </div>
-                <div className="flex-1 space-y-2 w-full">
-                  <label className="text-sm font-medium text-slate-700">Subject Name</label>
-                  <input
-                    placeholder="e.g. Data Analysis"
-                    className="w-full p-3 border rounded-xl text-slate-900 bg-white"
-                    id="enrollSubject"
-                  />
-                </div>
-                <button
-                  onClick={async () => {
-                    const sid = (document.getElementById('enrollStudentId') as HTMLInputElement).value;
-                    const sub = (document.getElementById('enrollSubject') as HTMLInputElement).value;
-                    if (!sid || !sub) return alert("Please enter Student ID and Subject");
 
-                    try {
-                      const res = await fetch('http://localhost:5000/api/teacher/enroll-student', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          studentId: sid,
-                          subjectName: sub,
-                          teacherEmail: localStorage.getItem('email') || ""
-                        })
-                      });
-                      const data = await res.json();
-                      alert(data.message || data.error);
-                      if (data.success) fetchStudents(); // Refresh list
-                    } catch (e) { console.error(e); alert("Failed to enroll"); }
-                  }}
-                  className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-indigo-700 transition-colors"
-                >
-                  Enroll Student
-                </button>
-              </div>
-            </div>
 
             {/* Student List */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -363,13 +412,22 @@ export default function TeacherDashboard() {
                     <p>Year: {student.year || "N/A"}</p>
                   </div>
 
-                  <button
-                    onClick={() => startVerification(student)}
-                    className="w-full bg-emerald-600 text-white py-3 rounded-xl font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Camera className="w-5 h-5" />
-                    Verify Individual
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => openAttendanceModal(student)}
+                      className="flex-1 bg-white border border-slate-200 text-slate-600 py-3 rounded-xl font-semibold hover:bg-slate-50 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <FileText className="w-5 h-5" />
+                      History
+                    </button>
+                    <button
+                      onClick={() => startVerification(student)}
+                      className="flex-1 bg-emerald-600 text-white py-3 rounded-xl font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Camera className="w-5 h-5" />
+                      Verify
+                    </button>
+                  </div>
                 </div>
               ))}
 
@@ -509,6 +567,15 @@ export default function TeacherDashboard() {
             </div>
 
             <div className="p-6 flex flex-col items-center overflow-y-auto">
+
+              {/* Subject Selection (ReadOnly in Individual Mode since filtered by main dropdown) */}
+              <div className="w-full mb-4">
+                <label className="block text-sm font-medium text-slate-700 mb-1">Attendance For Subject</label>
+                <div className="w-full p-2 border rounded-lg bg-slate-100 text-slate-600 font-medium">
+                  {selectedSubject || "No Subject Selected"}
+                </div>
+              </div>
+
               {/* Camera View */}
               <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden mb-6 group shrink-0">
                 <video
@@ -544,7 +611,7 @@ export default function TeacherDashboard() {
                   <ul className="space-y-2">
                     {groupResults.map((res, idx) => (
                       <li key={idx} className="flex justify-between text-sm p-2 bg-white rounded border">
-                        <span className="font-medium">{res.studentName}</span>
+                        <span className="font-bold text-slate-900">{res.studentName}</span>
                         <span className="text-green-600">{res.status} ({Math.round(res.confidence)}%)</span>
                       </li>
                     ))}
@@ -561,6 +628,52 @@ export default function TeacherDashboard() {
                 >
                   {verificationStatus === "capturing" ? "Processing..." : (isGroupMode ? "Capture Class & Mark All" : "Capture & Verify Face")}
                 </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ATTENDANCE HISTORY MODAL */}
+      {viewingAttendance && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl h-[80vh] flex flex-col">
+            <div className="p-4 border-b flex justify-between items-center bg-slate-50">
+              <div>
+                <h3 className="font-bold text-lg">{viewingAttendance.studentName}</h3>
+                <p className="text-xs text-slate-500">{viewingAttendance.studentId} • {selectedSubject}</p>
+              </div>
+              <button onClick={() => setViewingAttendance(null)} className="text-slate-400 hover:text-slate-600">
+                <XCircle className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {attendanceHistory.length === 0 ? (
+                <div className="text-center py-10 text-slate-500">
+                  No attendance records found for this subject.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {attendanceHistory.map((record, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-green-100 p-2 rounded-full">
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-700">{record.date}</p>
+                          <p className="text-xs text-slate-500">{record.time}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-bold uppercase">
+                          Present
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

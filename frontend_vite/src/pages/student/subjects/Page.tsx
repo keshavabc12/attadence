@@ -15,7 +15,7 @@ export default function StudentSubjects() {
 
     const fetchSubjects = async (sid: string) => {
         try {
-            const res = await fetch(`http://localhost:5000/api/student/subjects?studentId=${sid}`);
+            const res = await fetch(`http://localhost:5001/api/student/subjects?studentId=${sid}`);
             const data = await res.json();
             if (data.success) setSubjects(data.subjects);
         } catch (e) { console.error(e); }

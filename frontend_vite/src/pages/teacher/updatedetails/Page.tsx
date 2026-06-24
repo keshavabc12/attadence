@@ -31,7 +31,6 @@ export default function TeacherUpdateStudentDetails() {
   const [student, setStudent] = useState<Student | null>(null);
   const [originalStudent, setOriginalStudent] = useState<Student | null>(null);
   const [searchResults, setSearchResults] = useState<Student[]>([]);
-  const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [status, setStatus] = useState("");
@@ -53,35 +52,35 @@ export default function TeacherUpdateStudentDetails() {
   });
 
   const departments = [
-    "Computer Science", "Information Technology", "Electronics", 
+    "Computer Science", "Information Technology", "Electronics",
     "Mechanical", "Civil", "Electrical", "Chemical", "Biotechnology"
   ];
   const years = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
   const divisions = ["A", "B", "C", "D"];
-  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const semesters = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
   useEffect(() => {
     const checkAuthStatus = () => {
       try {
         const loggedIn = localStorage.getItem("isLoggedIn") === "true";
         const utype = (localStorage.getItem("userType") as "student" | "teacher") || "student";
-        
+
         if (!loggedIn || utype !== "teacher") {
           setIsAuthed(false);
-          router.replace("/signin");
+          navigate("/signin", { replace: true });
         } else {
           setIsAuthed(true);
           setUserType(utype);
         }
       } catch (error) {
         setIsAuthed(false);
-        router.replace("/signin");
+        navigate("/signin", { replace: true });
       }
     };
 
     const timeoutId = setTimeout(checkAuthStatus, 100);
     return () => clearTimeout(timeoutId);
-  }, [router]);
+  }, [navigate]);
 
   const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setSearchFilters(prev => ({
@@ -104,7 +103,7 @@ export default function TeacherUpdateStudentDetails() {
 
   const searchStudents = async () => {
     const hasFilters = Object.values(searchFilters).some(value => value.trim() !== "");
-    
+
     if (!hasFilters) {
       setStatus("Please enter at least one search criteria");
       return;
@@ -117,14 +116,14 @@ export default function TeacherUpdateStudentDetails() {
     try {
       // Build query parameters
       const params = new URLSearchParams();
-      
+
       Object.entries(searchFilters).forEach(([key, value]) => {
         if (value.trim()) {
           params.append(key, value.trim());
         }
       });
 
-      const res = await fetch(`http://127.0.0.1:5000/api/teacher/students/search?${params}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/teacher/students/search?${params}`, {
         headers: {
           "Content-Type": "application/json",
           "X-User-Type": "teacher",
@@ -158,7 +157,7 @@ export default function TeacherUpdateStudentDetails() {
     setStatus("");
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/teacher/student/${selectedStudent._id}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/teacher/student/${selectedStudent._id}`, {
         headers: {
           "Content-Type": "application/json",
           "X-User-Type": "teacher",
@@ -199,9 +198,9 @@ export default function TeacherUpdateStudentDetails() {
     setStatus("Updating student details...");
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/teacher/student/${student._id}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/teacher/student/${student._id}`, {
         method: "PUT",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "X-User-Type": "teacher",
           "X-User-Email": localStorage.getItem("userEmail") || ""
@@ -217,9 +216,9 @@ export default function TeacherUpdateStudentDetails() {
           phoneNumber: student.phoneNumber
         }),
       });
-      
+
       const data = await res.json();
-      
+
       if (data.success) {
         setStatus("✅ Student details updated successfully!");
         setOriginalStudent({ ...student });
@@ -237,28 +236,28 @@ export default function TeacherUpdateStudentDetails() {
 
   const handleDelete = async () => {
     if (!student) return;
-    
+
     const confirmed = window.confirm(
       `Are you sure you want to delete student ${student.studentName} (ID: ${student.studentId})?\n\nThis action cannot be undone and will remove all face recognition data.`
     );
-    
+
     if (!confirmed) return;
 
     setUpdating(true);
     setStatus("Deleting student...");
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/teacher/student/${student._id}`, {
+      const res = await fetch(`http://127.0.0.1:5001/api/teacher/student/${student._id}`, {
         method: "DELETE",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "X-User-Type": "teacher",
           "X-User-Email": localStorage.getItem("userEmail") || ""
         }
       });
-      
+
       const data = await res.json();
-      
+
       if (data.success) {
         setStatus(`✅ Student ${student.studentName} deleted successfully!`);
         setStudent(null);
@@ -323,7 +322,7 @@ export default function TeacherUpdateStudentDetails() {
           {/* Advanced Search Panel */}
           <div className="bg-white p-6 rounded-lg shadow-md">
             <h3 className="text-xl font-semibold text-gray-800 mb-4">🔍 Advanced Search</h3>
-            
+
             <div className="space-y-4">
               {/* Student ID Search */}
               <div>
@@ -431,7 +430,7 @@ export default function TeacherUpdateStudentDetails() {
           {/* Search Results */}
           <div className="bg-white p-6 rounded-lg shadow-md">
             <h3 className="text-xl font-semibold text-gray-800 mb-4">📋 Search Results</h3>
-            
+
             {searchResults.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <div className="text-4xl mb-4">👨‍🎓</div>
@@ -443,11 +442,10 @@ export default function TeacherUpdateStudentDetails() {
                 {searchResults.map(studentItem => (
                   <div
                     key={studentItem._id}
-                    className={`p-3 rounded-lg cursor-pointer transition-colors border ${
-                      student?._id === studentItem._id
-                        ? "bg-blue-100 border-blue-500"
-                        : "bg-gray-50 hover:bg-gray-100 border-gray-200"
-                    }`}
+                    className={`p-3 rounded-lg cursor-pointer transition-colors border ${student?._id === studentItem._id
+                      ? "bg-blue-100 border-blue-500"
+                      : "bg-gray-50 hover:bg-gray-100 border-gray-200"
+                      }`}
                     onClick={() => selectStudent(studentItem)}
                   >
                     <div className="font-medium text-gray-800">{studentItem.studentName}</div>
@@ -466,7 +464,7 @@ export default function TeacherUpdateStudentDetails() {
           {/* Student Details Form */}
           <div className="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
             <h3 className="text-xl font-semibold text-gray-800 mb-4">✏️ Student Information</h3>
-            
+
             {!student ? (
               <div className="text-center py-12 text-gray-500">
                 <div className="text-6xl mb-4">👨‍🎓</div>
@@ -485,7 +483,7 @@ export default function TeacherUpdateStudentDetails() {
                     <div className="text-right">
                       <p className="text-sm text-blue-600">ID: {originalStudent?.studentId}</p>
                       <p className="text-xs text-blue-500">
-                        {originalStudent?.updated_at ? 
+                        {originalStudent?.updated_at ?
                           `Updated: ${new Date(originalStudent.updated_at * 1000).toLocaleDateString()}` :
                           'Never updated'
                         }
@@ -626,11 +624,10 @@ export default function TeacherUpdateStudentDetails() {
 
         {/* Status Display */}
         {status && (
-          <div className={`mt-6 p-4 rounded-lg text-center max-w-2xl mx-auto ${
-            status.includes("✅") 
-              ? "bg-green-100 text-green-800 border border-green-200" 
-              : "bg-red-100 text-red-800 border border-red-200"
-          }`}>
+          <div className={`mt-6 p-4 rounded-lg text-center max-w-2xl mx-auto ${status.includes("✅")
+            ? "bg-green-100 text-green-800 border border-green-200"
+            : "bg-red-100 text-red-800 border border-red-200"
+            }`}>
             {status}
           </div>
         )}

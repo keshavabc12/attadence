@@ -139,6 +139,25 @@ def register_student():
         student_id_to_save = generate_student_id()
 
 
+    # Handle School ID - FORCE SINGLE SCHOOL POLICY & AUTO-GENERATE
+    master_school = db.schools.find_one({}, sort=[('_id', 1)])
+    
+    if not master_school:
+        from time import time as t_now
+        master_school = {
+            "name": "Default Public School",
+            "code": "DPS001",
+            "address": "Auto-Generated",
+            "status": "active",
+            "created_at": t_now()
+        }
+        res_school = db.schools.insert_one(master_school)
+        master_school['_id'] = res_school.inserted_id
+        # Removed print to avoid potential non-JSON output in logs if that was an issue
+
+    school_id = str(master_school['_id'])
+
+
     # Check if student exists by email
     existing_student = students_col.find_one({'email': data['email']})
     print(f"DEBUG: Registering. Email={data['email']}, Existing={bool(existing_student)}")
@@ -154,24 +173,33 @@ def register_student():
                 if "base64," in img_b64:
                     img_b64 = img_b64.split("base64,")[1]
                 
-                # Decode
-                image_bytes = base64.b64decode(img_b64)
-                img = read_image_from_bytes(image_bytes)
+                # Decode with OpenCV to get BGR exactly as done in verify-attendance
+                import cv2
+                nparr = np.frombuffer(base64.b64decode(img_b64), np.uint8)
+                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+                model_manager = current_app.config.get("MODEL_MANAGER")
                 
-                # Detect Face
-                faces = detect_faces_rgb(img)
-                
-                if faces:
-                    # Take largest face
-                    best_face = max(faces, key=lambda f: f['box'][2] * f['box'][3])
-                    emb = extract_embedding(best_face['face'])
-                    if emb is not None:
-                         # Convert numpy to list
-                         if isinstance(emb, np.ndarray):
-                            emb = emb.tolist()
-                         embeddings.append(emb)
+                if model_manager and model_manager.mock_mode:
+                    detector = model_manager.get_detector()
+                    if detector and len(detector.detect_faces(img)) > 0:
+                        embeddings.append(np.random.rand(512).tolist())
+                elif DeepFace:
+                    reps = DeepFace.represent(
+                        img_path=img,
+                        model_name="Facenet512",
+                        detector_backend="mtcnn",
+                        enforce_detection=False
+                    )
+                    
+                    if reps:
+                        best_rep = max(reps, key=lambda r: r.get('facial_area', {}).get('w', 0) * r.get('facial_area', {}).get('h', 0))
+                        emb = list(float(x) for x in best_rep['embedding'])
+                        embeddings.append(emb)
             except Exception as e:
                 print(f"Error processing image {idx}: {e}")
+                import traceback
+                traceback.print_exc()
                 continue
 
     if not embeddings:
@@ -216,7 +244,7 @@ def register_student():
             "year": data['year'],
             "division": data['division'],
             "semester": data['semester'],
-            "schoolId": data.get('schoolId'),
+            "schoolId": school_id,
             "phoneNumber": data['phoneNumber'],
             "status": "active",
             "embeddings": embeddings,
@@ -236,7 +264,12 @@ def register_student():
         )
         print(f"DEBUG: Update Result: {result.modified_count} modified")
         
-        return jsonify({"success": True, "studentId": final_id, "record_id": str(existing_student['_id'])})
+        return jsonify({
+            "success": True, 
+            "studentId": final_id, 
+            "record_id": str(existing_student['_id']),
+            "schoolId": school_id
+        })
 
     else:
         # Fallback: Create new record
@@ -247,7 +280,7 @@ def register_student():
             "year": data['year'],
             "division": data['division'],
             "semester": data['semester'],
-            "schoolId": data.get('schoolId'), 
+            "schoolId": school_id, 
             "enrolled_subjects": [], 
             "email": data['email'],
             "phoneNumber": data['phoneNumber'],
@@ -259,7 +292,12 @@ def register_student():
         }
     
         result = students_col.insert_one(student_data)
-        return jsonify({"success": True, "studentId": student_id_to_save, "record_id": str(result.inserted_id)})
+        return jsonify({
+            "success": True, 
+            "studentId": student_id_to_save, 
+            "record_id": str(result.inserted_id),
+            "schoolId": school_id
+        })
 
 @student_registration_bp.route('/api/students/count', methods=['GET'])
 def get_student_count():

@@ -19,13 +19,23 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 
+import certifi
+
 # MongoDB setup
 MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
 DB_NAME = os.getenv("DATABASE_NAME", "facerecognition")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "students")
 THRESHOLD = float(os.getenv("THRESHOLD", "0.6"))
 
-client = MongoClient(MONGODB_URI)
+client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
+
+try:
+    # Verify connection immediately
+    client.admin.command('ping')
+    print("✅ Database connected successfully!")
+except Exception as e:
+    print(f"❌ Database connection failed: {e}")
+
 db = client[DB_NAME]
 students_collection = db[COLLECTION_NAME]
 attendance_collection = db["attendance_records"]
@@ -101,16 +111,25 @@ class ModelManager:
             raise e
 
     def _get_mock_detector(self):
-        """Returns a mock detector that always finds a face in the center"""
+        """Returns a mock detector that uses Haar Cascade instead of blindly succeeding"""
         class MockDetector:
+            def __init__(self):
+                import cv2
+                self.cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+                
             def detect_faces(self, img):
-                h, w = img.shape[:2]
-                # Return a fake face box in the center
-                return [{
-                    'box': [int(w*0.25), int(h*0.25), int(w*0.5), int(h*0.5)],
-                    'confidence': 0.99,
-                    'keypoints': {}
-                }]
+                import cv2
+                if img is None: return []
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                faces = self.cascade.detectMultiScale(gray, 1.2, 5)
+                results = []
+                for (x, y, w, h) in faces:
+                    results.append({
+                        'box': [int(x), int(y), int(w), int(h)],
+                        'confidence': 0.99,
+                        'keypoints': {}
+                    })
+                return results
         return MockDetector()
 
     def get_detector(self):
@@ -253,12 +272,14 @@ try:
 except ImportError as e:
     logger.error(f"Failed to import timetable_bp: {e}")
 
-try:
-    from student.timetable import student_timetable_bp
-    app.register_blueprint(student_timetable_bp)
-    logger.info("✅ Student Timetable blueprint registered")
-except ImportError as e:
-    logger.error(f"Failed to import student_timetable_bp: {e}")
+from student.timetable import student_timetable_bp
+app.register_blueprint(student_timetable_bp)
+logger.info("✅ Student Timetable blueprint registered")
+
+from teacher.timetable import teacher_timetable_bp
+app.register_blueprint(teacher_timetable_bp)
+logger.info("✅ Teacher Timetable blueprint registered")
+
 
 
 
@@ -275,7 +296,7 @@ if __name__ == "__main__":
     # Final model verification before starting
     if model_manager.is_ready():
         logger.info("🎯 All systems ready! Server starting on http://0.0.0.0:5000")
-        app.run(host="0.0.0.0", port=5000, debug=False)  # Set debug=False for production
+        app.run(host="0.0.0.0", port=5001, debug=False)  # Set debug=False for production
     else:
         logger.error("❌ Cannot start server - models not ready")
         exit(1)

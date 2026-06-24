@@ -49,6 +49,7 @@ def subjectChoose(text_to_speech):
                     text_to_speech(e)
                 facecasCade = cv2.CascadeClassifier(haarcasecade_path)
                 df = pd.read_csv(studentdetail_path)
+                df["Enrollment"] = df["Enrollment"].astype(int)  # ensure int type for matching
                 cam = cv2.VideoCapture(0)
                 font = cv2.FONT_HERSHEY_SIMPLEX
                 col_names = ["Enrollment", "Name"]
@@ -75,9 +76,13 @@ def subjectChoose(text_to_speech):
                             timeStamp = datetime.datetime.fromtimestamp(ts).strftime(
                                 "%H:%M:%S"
                             )
-                            aa = df.loc[df["Enrollment"] == Id]["Name"].values
+                            matched = df.loc[df["Enrollment"] == Id]["Name"].values
                             global tt
-                            tt = str(Id) + "-" + aa
+                            if len(matched) > 0:
+                                aa = matched[0]  # get actual name string
+                            else:
+                                aa = "Unknown"
+                            tt = str(Id) + "-" + str(aa)
                             # En='1604501160'+str(Id)
                             attendance.loc[len(attendance)] = [
                                 Id,

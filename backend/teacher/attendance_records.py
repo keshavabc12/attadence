@@ -482,7 +482,7 @@ def mark_attendance_with_duplicate_prevention():
                     "confidence": round((1 - min_d) * 100, 1) if min_d != float('inf') else None,
                     "box": f["box"],
                     "status": "no_match",
-                    "message": "Face not recognized"
+                    "message": "Face not match"
                 })
 
         processing_time = time.time() - start_time

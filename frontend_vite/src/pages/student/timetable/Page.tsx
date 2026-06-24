@@ -10,29 +10,48 @@ export default function StudentTimeTable() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Attempt to get student details from localStorage
-        const studentData = localStorage.getItem("student");
-        if (studentData) {
-            try {
-                const parsed = JSON.parse(studentData);
-                // Use department and year from student profile if available
-                // Adjust keys based on actual storage format (e.g. department vs dept)
-                const dept = parsed.department || "Computer Science";
-                const year = parsed.year || "1st Year";
-                fetchTimeTable(dept, year);
-            } catch (e) {
-                console.error("Error parsing student data", e);
-                fetchTimeTable("Computer Science", "1st Year");
-            }
+        // Try to get department/year from localStorage (set at sign-in)
+        const dept = localStorage.getItem("studentDepartment");
+        const year = localStorage.getItem("studentYear");
+        const division = localStorage.getItem("studentDivision") || "";
+
+        if (dept && year) {
+            fetchTimeTable(dept, year, division);
         } else {
-            // Fallback for demo/testing without login
-            fetchTimeTable("Computer Science", "1st Year");
+            // Fallback: fetch student profile from API to get department/year
+            const email = localStorage.getItem("userEmail");
+            if (email) {
+                fetch(`http://localhost:5001/api/students?user_email=${encodeURIComponent(email)}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success && data.students && data.students.length > 0) {
+                            const s = data.students[0];
+                            const d = s.department || "Computer Science";
+                            const y = s.year || "1st Year";
+                            const div = s.division || "";
+                            // Cache for future use
+                            localStorage.setItem("studentDepartment", d);
+                            localStorage.setItem("studentYear", y);
+                            if (div) localStorage.setItem("studentDivision", div);
+                            fetchTimeTable(d, y, div);
+                        } else {
+                            fetchTimeTable("Computer Science", "1st Year", "");
+                        }
+                    })
+                    .catch(() => fetchTimeTable("Computer Science", "1st Year", ""));
+            } else {
+                fetchTimeTable("Computer Science", "1st Year", "");
+            }
         }
     }, []);
 
-    const fetchTimeTable = async (dept: string, year: string) => {
+    const fetchTimeTable = async (dept: string, year: string, division: string) => {
         try {
-            const res = await fetch(`http://localhost:5000/api/student/timetable?department=${encodeURIComponent(dept)}&year=${encodeURIComponent(year)}`);
+            let url = `http://localhost:5001/api/student/timetable?department=${encodeURIComponent(dept)}&year=${encodeURIComponent(year)}`;
+            if (division) {
+                url += `&division=${encodeURIComponent(division)}`;
+            }
+            const res = await fetch(url);
             const data = await res.json();
             if (data.success) {
                 setTimetable(data.timetable);
@@ -59,21 +78,33 @@ export default function StudentTimeTable() {
 
             <main className="p-6 max-w-6xl mx-auto overflow-x-auto">
                 {loading ? (
-                    <div className="text-center py-10">Loading...</div>
+                    <div className="text-center py-20">
+                        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+                        <p className="text-slate-500">Fetching your class timetable...</p>
+                    </div>
                 ) : !timetable ? (
-                    <div className="text-center py-20 text-slate-500 bg-white rounded-2xl border border-dashed">
-                        No timetable uploaded for your class yet.
+                    <div className="text-center py-20 text-slate-500 bg-white rounded-2xl border border-dashed border-slate-300">
+                        <Calendar className="w-12 h-12 mx-auto text-slate-300 mb-4" />
+                        <h3 className="text-lg font-medium text-slate-700">No Timetable Available</h3>
+                        <p className="mt-2">It seems your class schedule hasn't been uploaded yet.</p>
                     </div>
                 ) : (
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div className="grid grid-cols-7 border-b bg-slate-50 divide-x">
-                            <div className="p-4 font-bold text-slate-500 text-sm uppercase tracking-wider">Day / Time</div>
-                            {/* Assuming fixed periods for simplicity, or we map dynamically. Let's map dynamically if structure allows.
-                                Actually the timetable structure is Day -> List of Periods.
-                                Let's list days vertically or horizontally. Horizontal is standard.
-                            */}
+                        <div className="p-4 border-b bg-emerald-50/50 flex justify-between items-center">
+                            <div>
+                                <h2 className="font-bold text-slate-800 text-lg">
+                                    {timetable.department} <span className="text-slate-400 mx-2">|</span> {timetable.division ? `Division ${timetable.division}` : ""} {timetable.year}
+                                </h2>
+                            </div>
+                            <div className="text-sm text-slate-500 flex items-center gap-2">
+                                <Clock className="w-4 h-4" />
+                                {new Date().toLocaleDateString(undefined, { weekday: 'long' })}
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-7 border-b bg-slate-50 text-slate-500 font-bold text-sm">
+                            <div className="p-4 uppercase tracking-wider">Day / Period</div>
                             {[1, 2, 3, 4, 5, 6].map(p => (
-                                <div key={p} className="p-4 font-bold text-slate-700 text-center">Period {p}</div>
+                                <div key={p} className="p-4 text-center">Period {p}</div>
                             ))}
                         </div>
 
@@ -83,19 +114,19 @@ export default function StudentTimeTable() {
                                     <div className="p-4 font-bold text-slate-700 bg-slate-50/50 flex items-center justify-center">
                                         {day}
                                     </div>
-                                    {/* Helper to find period data */}
                                     {[1, 2, 3, 4, 5, 6].map(p => {
                                         const periods = timetable.schedule[day] || [];
                                         const periodData = periods.find((x: any) => x.period === p);
                                         return (
-                                            <div key={p} className="p-3 min-h-[80px] flex flex-col items-center justify-center text-center">
+                                            <div key={p} className="p-3 min-h-[100px] flex flex-col items-center justify-center text-center">
                                                 {periodData ? (
                                                     <>
-                                                        <span className="font-bold text-indigo-700 text-sm">{periodData.subject}</span>
+                                                        <span className="font-bold text-emerald-700 text-sm pointer-events-none select-none">{periodData.subject}</span>
                                                         <span className="text-xs text-slate-500 mt-1">{periodData.teacher}</span>
+                                                        <span className="text-[10px] text-slate-400 mt-1 bg-slate-100 px-1.5 rounded">{periodData.time || "1hr"}</span>
                                                     </>
                                                 ) : (
-                                                    <span className="text-slate-300 text-xs italic">Free</span>
+                                                    <span className="text-slate-200 text-xs italic">-</span>
                                                 )}
                                             </div>
                                         );

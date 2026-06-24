@@ -14,6 +14,7 @@ import StudentUpdateDetails from "./pages/student/updatedetails/Page";
 import StudentViewAttendance from "./pages/student/view-attendance/Page";
 import TeacherDashboard from "./pages/teacher/dashboard/Page";
 import StartSession from "./pages/teacher/start-session/Page";
+import TeacherTimetable from "./pages/teacher/timetable/Page";
 import TeacherUpdateDetails from "./pages/teacher/updatedetails/Page";
 
 function App() {
@@ -41,6 +42,7 @@ function App() {
           {/* Teacher */}
           <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
           <Route path="/teacher/start-session" element={<StartSession />} />
+          <Route path="/teacher/timetable" element={<TeacherTimetable />} />
           <Route path="/teacher/updatedetails" element={<TeacherUpdateDetails />} />
         </Route>
       </Routes>

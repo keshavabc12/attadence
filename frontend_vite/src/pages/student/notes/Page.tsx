@@ -18,7 +18,7 @@ export default function StudentNotes() {
 
     const fetchNotes = async (dept: string, year: string) => {
         try {
-            const res = await fetch(`http://127.0.0.1:5000/api/student/notes?department=${dept}&year=${year}`);
+            const res = await fetch(`http://127.0.0.1:5001/api/student/notes?department=${dept}&year=${year}`);
             const data = await res.json();
             if (data.success) setNotes(data.notes);
         } catch (e) {
